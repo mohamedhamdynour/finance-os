@@ -4,5 +4,5 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  base: '/finance-os/', // اسم المستودع الخاص بك على GitHub
+  base: '/finance-os/',
 })

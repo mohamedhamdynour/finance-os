@@ -3,6 +3,9 @@ import { supabase } from '../lib/supabase'
 import { computeTotals, money, percent, weightOf, assetTypeLabel, assetValue } from '../lib/finance/logic'
 import type { Asset, Account, Transaction, Debt } from '../lib/finance/types'
 import { Wallet, TrendingUp, TrendingDown, Coins } from 'lucide-react'
+import { computeAlerts, type Snapshot } from '../lib/finance/alerts'
+import { DEFAULT_SETTINGS, type Settings } from '../lib/finance/types'
+import { AlertCard } from '../components/AlertCard'
 
 export default function Dashboard() {
   const [assets, setAssets] = useState<Asset[]>([])
@@ -18,6 +21,8 @@ export default function Dashboard() {
         supabase.from('accounts').select('*'),
         supabase.from('transactions').select('*').order('date', { ascending: false }).limit(50),
         supabase.from('debts').select('*'),
+        supabase.from('snapshots').select('*').order('date', { ascending: true }).limit(365),
+        supabase.from('profiles').select('settings').single(),
       ])
       setAssets((a.data as Asset[]) || [])
       setAccounts((ac.data as Account[]) || [])
@@ -31,7 +36,7 @@ export default function Dashboard() {
 
   const totals = computeTotals(assets, accounts, transactions, debts)
   const topAssets = [...assets].filter(a => a.quantity > 0).sort((x, y) => assetValue(y) - assetValue(x)).slice(0, 5)
-
+  const topAlerts = computeAlerts(assets, accounts, transactions, debts, snapshots, settings).slice(0, 3)
   return (
     <div className="space-y-6">
       <div>
@@ -59,7 +64,15 @@ export default function Dashboard() {
           color={totals.pnl >= 0 ? 'emerald' : 'red'}
         />
       </div>
-
+<div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+  <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+    <h3 className="font-bold text-slate-900 text-sm">تنبيهات سريعة</h3>
+    <a href="#/analysis" className="text-xs text-blue-600 font-medium">عرض الكل ↗</a>
+  </div>
+  <div className="p-4 space-y-2">
+    {topAlerts.map(a => <AlertCard key={a.id} alert={a} />)}
+  </div>
+</div>
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         <div className="p-5 border-b border-slate-100">
           <h3 className="font-bold text-slate-900">أكبر المراكز</h3>

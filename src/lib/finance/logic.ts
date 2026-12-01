@@ -75,3 +75,6 @@ export const txLabel = (t: string) =>
     income: 'دخل', expense: 'مصروف', interest: 'عائد', fee: 'رسوم',
     transfer: 'تحويل', debt_payment: 'سداد دين', debt_collection: 'تحصيل', opening: 'رصيد افتتاحي',
   } as Record<string, string>)[t] || t
+
+export const findAccountName = (accounts: { id: string; name: string }[], id?: string) =>
+  accounts.find(a => a.id === id)?.name || ''

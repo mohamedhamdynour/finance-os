@@ -9,6 +9,7 @@ import Accounts from './pages/Accounts'
 import Debts from './pages/Debts'
 import Goals from './pages/Goals'
 import Settings from './pages/Settings'
+import Analysis from './pages/Analysis'
 
 export default function App() {
   const { user, loading } = useAuth()
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="accounts" element={<Accounts />} />
           <Route path="debts" element={<Debts />} />
           <Route path="goals" element={<Goals />} />
+          <Route path="analysis" element={<Analysis />} />
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

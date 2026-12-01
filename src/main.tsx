@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import './styles/finance-os.css'  // ← أضف هذا السطر أولاً
 import './index.css'
 import { ErrorBoundary } from './components/ErrorBoundary'
 

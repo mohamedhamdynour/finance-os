@@ -5,6 +5,7 @@ import {
   CreditCard, Target, Settings, LogOut, Menu, X
 } from 'lucide-react'
 import { useState } from 'react'
+import { BarChart3 } from 'lucide-react'
 
 const nav = [
   { to: '/', label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
@@ -13,6 +14,7 @@ const nav = [
   { to: '/accounts', label: 'الحسابات والسيولة', icon: Landmark },
   { to: '/debts', label: 'الديون والالتزامات', icon: CreditCard },
   { to: '/goals', label: 'الأهداف والادخار', icon: Target },
+  { to: '/analysis', label: 'التحليل والمخاطر', icon: BarChart3 },
   { to: '/settings', label: 'الإعدادات', icon: Settings },
 ]
 

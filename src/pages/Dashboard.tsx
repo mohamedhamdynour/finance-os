@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import {
-  computeTotals, money, percent, weightOf, assetTypeLabel, assetValue
-} from '../lib/finance/logic'
+import { computeTotals, money, percent, weightOf, assetTypeLabel, assetValue, dateFmt, txLabel, findAccountName } from '../lib/finance/logic'
 import { computeAlerts, type Snapshot } from '../lib/finance/alerts'
 import { DEFAULT_SETTINGS, type Asset, type Account, type Transaction, type Debt, type Settings } from '../lib/finance/types'
 import { AlertCard } from '../components/AlertCard'
-import { Wallet, TrendingUp, TrendingDown, Coins, AlertTriangle, ChevronLeft } from 'lucide-react'
+
+const COLORS = ['#3769e8', '#16866a', '#d59a25', '#7758d8', '#087f8c', '#d65a79', '#7a879a']
 
 export default function Dashboard() {
   const [assets, setAssets] = useState<Asset[]>([])
@@ -32,146 +31,242 @@ export default function Dashboard() {
       setTransactions((t.data as Transaction[]) || [])
       setDebts((d.data as Debt[]) || [])
       setSnapshots((s.data as Snapshot[]) || [])
-      if (p.data?.settings) {
-        setSettings({ ...DEFAULT_SETTINGS, ...(p.data.settings as Partial<Settings>) })
-      }
+      if (p.data?.settings) setSettings({ ...DEFAULT_SETTINGS, ...(p.data.settings as Partial<Settings>) })
       setLoading(false)
     })()
   }, [])
 
-  if (loading) {
-    return <div className="text-center py-20 text-slate-400">جاري التحميل...</div>
-  }
+  if (loading) return <div className="empty">جاري التحميل...</div>
 
-  const totals = computeTotals(assets, accounts, transactions, debts)
-  const topAssets = [...assets]
-    .filter(a => a.quantity > 0)
-    .sort((x, y) => assetValue(y) - assetValue(x))
-    .slice(0, 5)
-
+  const t = computeTotals(assets, accounts, transactions, debts)
   const alerts = computeAlerts(assets, accounts, transactions, debts, snapshots, settings)
-  const topAlerts = alerts.slice(0, 3)
-  const activeCount = alerts.filter(a => a.level === 'critical' || a.level === 'warning').length
+  const crit = alerts.filter(a => a.level === 'critical').length
+  const warn = alerts.filter(a => a.level === 'warning').length
+  const topAssets = assets.filter(a => a.quantity > 0).sort((x, y) => assetValue(y) - assetValue(x)).slice(0, 5)
+  const lastTx = transactions.slice().sort((x, y) => (y.date || '').localeCompare(x.date || '')).slice(0, 6)
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">لوحة التحكم</h1>
-        <p className="text-slate-500 text-sm mt-1">صورة شاملة لصافي ثروتك واستثماراتك.</p>
-      </div>
-
-      {/* صافي الثروة */}
-      <div className="bg-gradient-to-l from-slate-900 via-blue-900 to-blue-700 rounded-2xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-72 h-72 bg-white/5 rounded-full -translate-x-1/2 -translate-y-1/2" />
-        <div className="relative z-10">
-          <p className="text-blue-200 text-sm font-medium mb-2">صافي الثروة</p>
-          <h2 className="text-3xl md:text-4xl font-black">{money(totals.netWorth)}</h2>
-          <p className="text-blue-200 text-xs mt-2">الأصول + السيولة + المستحقات − الالتزامات</p>
+    <>
+      <header className="topbar">
+        <div className="heading">
+          <h2>لوحة التحكم</h2>
+          <p>صورة شاملة لصافي ثروتك، استثماراتك، والسيولة والمخاطر.</p>
         </div>
-      </div>
+        <div className="top-actions">
+          <a className="btn btn-primary" href="#/transactions">＋ عملية جديدة</a>
+        </div>
+      </header>
 
-      {/* KPI */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard icon={Wallet} label="السيولة المتاحة" value={money(totals.cash)} color="blue" />
-        <StatCard icon={Coins} label="قيمة الاستثمارات" value={money(totals.investments)} color="violet" />
-        <StatCard
-          icon={totals.pnl >= 0 ? TrendingUp : TrendingDown}
-          label="ربح / خسارة غير محققة"
-          value={`${totals.pnl >= 0 ? '+' : ''}${money(totals.pnl)}`}
-          sub={percent(totals.unrealizedPct)}
-          color={totals.pnl >= 0 ? 'emerald' : 'red'}
-        />
-      </div>
-
-      {/* تنبيهات سريعة */}
-      {topAlerts.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-amber-500" />
-              <h3 className="font-bold text-slate-900 text-sm">تنبيهات سريعة</h3>
-              {activeCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">
-                  {activeCount}
-                </span>
-              )}
+      <div className="content">
+        {/* HERO */}
+        <section className="card hero">
+          <div className="hero-inner">
+            <div>
+              <div className="hero-eyebrow"><span className="dot"></span> صافي الثروة المسجل</div>
+              <div className="hero-total">{money(t.netWorth)}</div>
+              <div className="hero-caption">الأصول + السيولة + المستحقات لك − الالتزامات</div>
             </div>
-            <a href="#/analysis" className="text-xs text-blue-600 font-medium flex items-center gap-1 hover:text-blue-700">
-              عرض الكل <ChevronLeft className="w-3 h-3" />
-            </a>
+            <div className="hero-metrics">
+              <div className="hero-metric"><span>قيمة الاستثمارات</span><strong>{money(t.investments)}</strong></div>
+              <div className="hero-metric"><span>السيولة المتاحة</span><strong>{money(t.cash)}</strong></div>
+              <div className="hero-metric"><span>ربح / خسارة</span><strong className={t.pnl < 0 ? 'negative' : ''}>{t.pnl >= 0 ? '+' : ''}{money(t.pnl)}</strong></div>
+            </div>
           </div>
-          <div className="p-4 space-y-2">
-            {topAlerts.map(a => <AlertCard key={a.id} alert={a} />)}
-          </div>
-        </div>
-      )}
+        </section>
 
-      {/* أكبر المراكز */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-slate-100">
-          <h3 className="font-bold text-slate-900">أكبر المراكز</h3>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-right text-sm">
-            <thead className="bg-slate-50 text-slate-500 text-xs">
-              <tr>
-                <th className="p-4 font-medium">الأصل</th>
-                <th className="p-4 font-medium">النوع</th>
-                <th className="p-4 font-medium">القيمة السوقية</th>
-                <th className="p-4 font-medium">الوزن</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {topAssets.length === 0 && (
+        {/* KPI */}
+        <section className="grid kpis">
+          <Kpi label="تكلفة الأصول" value={money(t.cost)} foot="على أساس متوسط التكلفة" icon="▤" accent="blue" />
+          <Kpi label="العائد غير المحقق" value={`${t.pnl >= 0 ? '+' : ''}${money(t.pnl)}`} foot={percent(t.unrealizedPct) + ' من التكلفة'} icon="↗" accent={t.pnl >= 0 ? 'green' : 'red'} valueClass={t.pnl >= 0 ? 'positive' : 'negative'} />
+          <Kpi label="التوزيعات المسجلة" value={money(t.dividends)} foot="إجمالي ما سجلته في الدفتر" icon="◉" accent="violet" />
+          <Kpi label="الديون الصافية" value={money(t.liabilities - t.receivables)} foot="الالتزامات − المستحقات لك" icon="⇅" accent={(t.liabilities - t.receivables) > 0 ? 'amber' : 'green'} />
+        </section>
+
+        {/* DONUT + ALERTS */}
+        <section className="grid two-col">
+          <article className="card">
+            <div className="card-head">
+              <div>
+                <h3 className="card-title">توزيع الاستثمارات</h3>
+                <div className="card-sub">حسب نوع الأصل، بالقيمة السوقية</div>
+              </div>
+              <a className="btn btn-sm" href="#/analysis">تحليل مفصل ↗</a>
+            </div>
+            <div className="card-body">{dashboardDonut(assets)}</div>
+          </article>
+
+          <article className="card">
+            <div className="card-head">
+              <div>
+                <h3 className="card-title">مركز التنبيهات</h3>
+                <div className="card-sub">قواعد ثابتة — بدون AI</div>
+              </div>
+              <span className={`pill ${crit ? 'pill-red' : warn ? 'pill-amber' : 'pill-green'}`}>
+                {crit} حرج · {warn} تنبيه
+              </span>
+            </div>
+            <div className="card-body">
+              <div className="alerts">
+                {alerts.slice(0, 4).map(a => <AlertCard key={a.id} alert={a} />)}
+              </div>
+            </div>
+          </article>
+        </section>
+
+        {/* TOP ASSETS */}
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h3 className="card-title">أكبر المراكز الحالية</h3>
+              <div className="card-sub">القيمة والربح مبنيان على آخر سعر أدخلته</div>
+            </div>
+            <a className="btn btn-sm" href="#/portfolio">كل الأصول ↗</a>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={4} className="p-8 text-center text-slate-400 text-sm">
-                    لا توجد أصول مسجلة. ابدأ بإضافة أصل من صفحة المحفظة.
-                  </td>
+                  <th>الأصل</th><th>النوع</th><th>الكمية</th><th>متوسط التكلفة</th>
+                  <th>آخر سعر</th><th>القيمة السوقية</th><th>ربح/خسارة</th><th>الوزن</th>
                 </tr>
-              )}
-              {topAssets.map(a => (
-                <tr key={a.id} className="hover:bg-slate-50/50">
-                  <td className="p-4 font-medium text-slate-900">{a.name}</td>
-                  <td className="p-4 text-slate-600">{assetTypeLabel(a.type)}</td>
-                  <td className="p-4 font-medium">{money(assetValue(a))}</td>
-                  <td className="p-4">
-                    <span className="px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-700">
-                      {percent(weightOf(a, assets))}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {topAssets.length === 0 ? (
+                  <tr><td colSpan={8} className="empty">لا توجد أصول مسجلة.</td></tr>
+                ) : topAssets.map(a => {
+                  const pnl = assetValue(a) - (a.quantity * a.avg_cost)
+                  const pnlPct = a.avg_cost > 0 ? (pnl / (a.quantity * a.avg_cost)) * 100 : 0
+                  return (
+                    <tr key={a.id}>
+                      <td>
+                        <div className="asset-cell">
+                          <div className="asset-avatar">{(a.symbol || a.name).slice(0, 4)}</div>
+                          <div>
+                            <strong>{a.name}</strong>
+                            <small>{a.symbol || assetTypeLabel(a.type)}</small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{assetTypeLabel(a.type)}</td>
+                      <td className="num">{a.quantity} {a.unit}</td>
+                      <td className="num">{money(a.avg_cost)}</td>
+                      <td className="num">{money(a.current_price)}</td>
+                      <td className="num">{money(assetValue(a))}</td>
+                      <td className={`num ${pnl >= 0 ? 'positive' : 'negative'}`}>
+                        {pnl >= 0 ? '+' : ''}{money(pnl)} <small>({percent(pnlPct)})</small>
+                      </td>
+                      <td><span className="pill pill-gray">{percent(weightOf(a, assets))}</span></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* LAST TX */}
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h3 className="card-title">آخر العمليات</h3>
+              <div className="card-sub">آخر الحركات المسجلة في الدفتر</div>
+            </div>
+            <a className="btn btn-sm" href="#/transactions">السجل الكامل ↗</a>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>التاريخ</th><th>العملية</th><th>الأصل / الحساب</th><th>القيمة</th></tr>
+              </thead>
+              <tbody>
+                {lastTx.length === 0 ? (
+                  <tr><td colSpan={4} className="empty">لا توجد عمليات مسجلة بعد.</td></tr>
+                ) : lastTx.map(x => (
+                  <tr key={x.id}>
+                    <td>{dateFmt(x.date)}</td>
+                    <td>
+                      <span className={`pill ${
+                        ['sell', 'dividend', 'deposit', 'income', 'interest', 'debt_collection'].includes(x.type) ? 'pill-green'
+                        : ['withdrawal', 'expense', 'buy', 'fee', 'debt_payment'].includes(x.type) ? 'pill-amber'
+                        : 'pill-gray'
+                      }`}>{txLabel(x.type)}</span>
+                    </td>
+                    <td>{x.asset_id || findAccountName(accounts, x.account_id) || '—'}</td>
+                    <td className="num">{money(x.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div className="footer-note">
+          مهم: النظام لا يجلب أسعار السوق تلقائيًا ولا يقدم توصيات شراء أو بيع. حداثة البيانات مسؤوليتك.
         </div>
       </div>
-    </div>
+    </>
   )
 }
 
-function StatCard({ icon: Icon, label, value, sub, color }: {
-  icon: any; label: string; value: string; sub?: string
-  color: 'blue' | 'violet' | 'emerald' | 'red'
+function Kpi({ label, value, foot, icon, accent, valueClass }: {
+  label: string; value: string; foot?: string; icon: string; accent: string; valueClass?: string
 }) {
-  const styles = {
-    blue: 'bg-blue-50 text-blue-600',
-    violet: 'bg-violet-50 text-violet-600',
-    emerald: 'bg-emerald-50 text-emerald-600',
-    red: 'bg-red-50 text-red-600',
-  }[color]
-  const textColor = {
-    blue: 'text-slate-900', violet: 'text-slate-900',
-    emerald: 'text-emerald-600', red: 'text-red-600'
-  }[color]
+  const map: Record<string, [string, string]> = {
+    blue: ['var(--blue2)', 'var(--blue)'],
+    green: ['var(--green2)', 'var(--green)'],
+    red: ['var(--red2)', 'var(--red)'],
+    amber: ['var(--amber2)', 'var(--amber)'],
+    violet: ['var(--violet2)', 'var(--violet)'],
+  }
+  const [bg, fg] = map[accent] || map.blue
   return (
-    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
-      <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${styles}`}>
-        <Icon className="w-6 h-6" />
+    <article className="card kpi" style={{ ['--accent-bg' as any]: bg, ['--accent' as any]: fg }}>
+      <div className="kpi-top">
+        <span className="kpi-label">{label}</span>
+        <span className="kpi-icon">{icon}</span>
       </div>
-      <div className="min-w-0">
-        <p className="text-slate-500 text-xs">{label}</p>
-        <p className={`text-lg font-bold truncate ${textColor}`}>{value}</p>
-        {sub && <p className="text-xs text-slate-400">{sub}</p>}
+      <div className={`kpi-value ${valueClass || ''}`}>{value}</div>
+      <div className="kpi-foot">{foot}</div>
+    </article>
+  )
+}
+
+function dashboardDonut(assets: Asset[]) {
+  const active = assets.filter(a => a.quantity > 0)
+  const groups = [
+    { name: 'أسهم وصناديق', value: active.filter(a => ['stock', 'fund'].includes(a.type)).reduce((s, a) => s + assetValue(a), 0) },
+    { name: 'ذهب', value: active.filter(a => a.type === 'gold').reduce((s, a) => s + assetValue(a), 0) },
+    { name: 'شهادات', value: active.filter(a => a.type === 'certificate').reduce((s, a) => s + assetValue(a), 0) },
+    { name: 'أخرى', value: active.filter(a => !['stock', 'fund', 'gold', 'certificate'].includes(a.type)).reduce((s, a) => s + assetValue(a), 0) },
+  ].filter(g => g.value > 0)
+  const total = groups.reduce((s, g) => s + g.value, 0)
+  if (total === 0) return <div className="empty">لا توجد استثمارات مسجلة</div>
+
+  let cur = 0
+  const stops = groups.map((g, i) => {
+    const start = cur
+    cur += (g.value / total) * 100
+    return `${COLORS[i % COLORS.length]} ${start}% ${cur}%`
+  }).join(',')
+
+  return (
+    <div className="split">
+      <div className="donut" style={{ background: `conic-gradient(${stops})` }}>
+        <div className="donut-center">
+          <strong>{money(total)}</strong>
+          <span>إجمالي الاستثمارات</span>
+        </div>
+      </div>
+      <div className="legend">
+        {groups.map((g, i) => (
+          <div key={g.name} className="legend-row">
+            <div className="legend-name">
+              <span className="legend-dot" style={{ background: COLORS[i % COLORS.length] }}></span>
+              <span>{g.name}</span>
+            </div>
+            <strong>{percent((g.value / total) * 100)}</strong>
+          </div>
+        ))}
       </div>
     </div>
   )
